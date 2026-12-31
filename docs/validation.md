@@ -1,4 +1,14 @@
-# Validation record — 29 October 2026
+# Validation record
+
+## 31 December 2026, version 0.2.0
+
+- Python checks passed on Python 3.13, including a comparison of the Python and browser engines on all 100 questions under five retrieval settings.
+- Chromium checks covered the app and the static build (served from a sub-folder): asking, refusing, comparing, searching pasted text, the benchmark, the table and citation labs, and every local link. No console errors. At 390px wide the retrieval, evaluation, context and chunking pages did not scroll sideways.
+- Generated-answer checks used a stand-in for Ollama. No real language model was run for this version.
+- **Not run:** Docker was not available. The new Compose health check for Qdrant, the read-only `my-documents` mount and OCR in the image still need a `docker compose up --build --wait` and `scripts/smoke.py` run.
+- Evaluation figures are in the README. The one-off figures below are from the first release and its 18 questions.
+
+## 29 October 2026, version 0.1.0
 
 This is a local teaching release, not a production service or a published BuildrLab deployment.
 
