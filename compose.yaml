@@ -11,14 +11,24 @@ services:
       EMBEDDING_MODEL: ${EMBEDDING_MODEL:-}
       GENERATION_MODEL: ${GENERATION_MODEL:-}
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      RAG_CORPUS: ${RAG_CORPUS:-}
+      RAG_ALLOW_HOSTED_CORPUS: ${RAG_ALLOW_HOSTED_CORPUS:-}
+    volumes:
+      - ./my-documents:/workspace/my-documents:ro
     depends_on:
       qdrant:
-        condition: service_started
+        condition: service_healthy
     restart: unless-stopped
   qdrant:
     image: qdrant/qdrant:v1.15.5
     volumes:
       - vectors:/qdrant/storage
+    healthcheck:
+      # The image has no curl, so ask bash to make the HTTP request.
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/6333 && printf 'GET /readyz HTTP/1.0\\r\\n\\r\\n' >&3 && grep -q '200 OK' <&3"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
     restart: unless-stopped
 volumes:
   vectors:

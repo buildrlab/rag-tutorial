@@ -2,6 +2,8 @@
 
 A visual tutorial and runnable RAG starter by BuildrLab. Learn the pipeline by inspecting it: document extraction, model-free vectors, chunk boundaries, retrieval, evidence, evaluation and migration decisions.
 
+**Nothing to install:** the lessons, chunking, retrieval, comparison and benchmark also run entirely in a browser tab. See [Put it online](#put-it-online).
+
 **Start without a key or GPU.** The default lab uses a real Qdrant vector database, signed lexical feature hashing and BM25. It returns quoted evidence, not a simulated LLM answer. The optional local-model configuration adds real semantic embeddings and generated answers with Ollama.
 
 ## See the guide
@@ -23,8 +25,9 @@ Screenshots show the running application using fictional Northstar documents. Th
 ## What this project demonstrates
 
 - **AI discovery and architecture:** an inspectable path from source documents to retrieval, context and answers, with the limitations explained.
-- **Document engineering:** digital PDFs, scanned-page OCR, provenance and three runnable chunking strategies.
-- **Retrieval engineering:** Qdrant, BM25, vector search, reciprocal rank fusion, example audience filters and context budgets.
+- **Document engineering:** digital PDFs, scanned-page OCR, provenance and four runnable chunking strategies, one of which keeps table rows with their headings.
+- **Retrieval engineering:** Qdrant, BM25, vector search, reciprocal rank fusion, example audience filters, context budgets, a side-by-side comparison and an explanation of every rank.
+- **Knowing when to stop:** a visible refusal rule, a sentence-by-sentence citation check, and a 100-question test that counts wrong answers and wrong refusals separately.
 - **Local and hosted inference:** model-free teaching vectors, an Ollama adapter and an OpenAI adapter with server-side credentials.
 - **Delivery quality:** Docker Compose, automated checks, a reproducible evaluation fixture and explicit migration/production guidance.
 
@@ -95,6 +98,20 @@ Run `docker compose up --build` without the local override. The generation model
 
 Keep separate environment files/configurations if you compare providers. The collection identity includes the configured embedding model and chunking settings, so a model change builds a separate collection instead of mixing vector spaces. Old experimental collections are retained; this starter does not automatically prune them.
 
+## Use your own documents
+
+Put PDF, TXT, Markdown, PNG or JPEG files in the `my-documents` folder, add this to `.env`, and start the app:
+
+```dotenv
+RAG_CORPUS=my-documents
+```
+
+Folders inside it are read too. Each page becomes a document, so results name the file and the page. Files that cannot be read are listed on the retrieval page with the reason. The limits are 200 files, 3 MB and 12 PDF pages per file, and 2 million characters in total. Restart after changing the files.
+
+Git ignores your files, the Docker build and `starter.zip` leave them out, and the container can only read them. With `RAG_PROVIDER=openai` their text would be sent to OpenAI, so the app refuses to start until you also set `RAG_ALLOW_HOSTED_CORPUS=1`.
+
+For a quick try, open the retrieval lesson and paste text into **Try it on your own text**. That never leaves the browser tab.
+
 ## Run with Python
 
 Use Python 3.11–3.14. With [uv](https://docs.astral.sh/uv/):
@@ -123,11 +140,12 @@ OCR needs the system executables `tesseract` and `pdftoppm`. Both are included i
 | Area | Implemented | Limits |
 | --- | --- | --- |
 | Model-free vectors | Interactive bag-of-words exercise; deterministic signed hashing backend | Lexical only; no learned semantics. Hash collisions are possible. |
-| Chunking | Fixed windows, paragraph packing, section boundaries; real PDF overlays | Uses word budgets, not model tokens. Overlap only within oversized sections/paragraphs. |
-| Document extraction | Text PDF, TXT/MD, image/scan OCR preview | 3 MB / 12 PDF pages / 80k extracted characters; basic OCR heuristic, no semantic table parser. |
-| Retrieval | Qdrant cosine search, BM25, reciprocal rank fusion | No cross-encoder reranker; offline gating only requires lexical overlap. |
-| Answers | Quoted evidence offline; generated answers with Ollama/OpenAI | Citation ID validation is not verification of factual support. |
-| Evaluation | 18 synthetic questions, raw results, hit@k and MRR | Measures retrieval, not answer accuracy; dev/test labels are visible for teaching. |
+| Chunking | Fixed windows, paragraph packing, section boundaries, table rows; real PDF overlays | Uses word budgets, not model tokens. Overlap only within oversized sections/paragraphs. |
+| Document extraction | Text PDF, TXT/MD, image/scan OCR preview | 3 MB / 12 PDF pages / 80k extracted characters; basic OCR heuristic. Table rows need `\|` between columns; tables are not rebuilt from PDF layout. |
+| Retrieval | Qdrant cosine search, BM25, reciprocal rank fusion | No cross-encoder reranker. English word endings are stripped with a few simple rules. |
+| Refusing | Offline, evidence covering under 35% of the question's wording is refused and shown as "closest" | Compares words only. It refuses many correct paraphrases. Off for learned embeddings. |
+| Answers | Quoted evidence offline; generated answers with Ollama/OpenAI, each sentence checked against its citation | The check compares numbers and words. A sentence that contradicts its source can pass. |
+| Evaluation | 100 synthetic questions in 7 kinds, hit@k, MRR, wrong refusals and wrong answers | Written by the authors about 8 short documents. Measures retrieval, not answer accuracy. |
 | Permissions | Filtering in both lexical and vector paths | Audience is user-selected for demonstration. This is not authentication. |
 | Migration | Configuration/source fingerprinting creates separate indexes; interactive walkthrough | No production dual-write, canary, deletion reconciliation or migration controller. |
 
@@ -138,7 +156,12 @@ app/chunking.py       Three small chunkers
 app/providers.py      Offline, Ollama and OpenAI interfaces
 app/retrieval.py      Qdrant, BM25, RRF and context packing
 app/ingest.py         Bounded text/PDF/image extraction
+app/corpus.py         The sample documents, or your own folder
+app/evaluation.py     Scoring shared by the browser, the CLI and CI
+app/support.py        Sentence-by-sentence citation check
 app/main.py           FastAPI routes and static tutorial
+my-documents/         Your own files (ignored by Git)
+web/engine.js         The offline lab in JavaScript, tested against the Python version
 web/                 Buildless, responsive tutorial; no frontend toolchain required
 data/                Synthetic documents and evaluation questions
 scripts/             Evaluation, PDF fixtures, packaging and Docker smoke test
@@ -160,16 +183,28 @@ PowerShell developers can use the browser API docs or:
 Invoke-RestMethod http://localhost:8000/api/query -Method Post -ContentType 'application/json' -Body '{"question":"How long can unopened equipment be returned?","method":"hybrid"}'
 ```
 
-To change the retrieval corpus, edit `data/documents.json` and restart (rebuild the image when using Docker). The file-preview feature deliberately does **not** index uploads or send them to an embedding provider. Documents have a stable ID, title, page and example audience. The corpus is small and loaded at startup; a production ingestion service needs a durable queue and versioned updates.
+To search other documents, see [Use your own documents](#use-your-own-documents). The file-preview feature deliberately does **not** index uploads or send them to an embedding provider. Documents have a stable ID, title, page and example audience. The corpus is small and loaded at startup; a production ingestion service needs a durable queue and versioned updates.
 
 ## Tests and experiments
 
 ```sh
 uv run pytest -q
-uv run python -m scripts.evaluate --method hybrid
-uv run python -m scripts.evaluate --method keyword
-uv run python -m scripts.evaluate --method vector
+uv run python -m scripts.evaluate --method all --summary
+uv run python -m scripts.evaluate --method all --summary --min-coverage 0   # never refuse
+uv run python -m scripts.evaluate --split dev --strategy tables             # full JSON
 ```
+
+Results on the 100 questions with hybrid retrieval (73 can be answered from the documents, 27 cannot):
+
+| Version | Right source in the top 3 | Unanswerable questions given evidence |
+| --- | --- | --- |
+| Before this release | 65 of 73 | 17 of 27 |
+| Word endings stripped, never refusing | 66 of 73 | 17 of 27 |
+| Word endings stripped, refusing under 35% (default) | 52 of 73 | 6 of 27 |
+
+Refusing is a trade, not a free gain: it stops 11 wrong answers and costs 14 right ones, nearly all of them paraphrases. The 35% setting was chosen on the 50 `dev` questions; the `test` half was scored afterwards and gave similar results (26 of 36 and 3 of 14). `--require-hit` and `--max-wrong-answers` make the command fail, so the workflow can catch a regression.
+
+If Node.js is installed, the tests also run `web/engine.js` on every question and check that it agrees with the Python code.
 
 For a live provider, the evaluation CLI requires explicit `--allow-provider-calls`. It only evaluates retrieval; generation quality needs a separate labelled evaluation.
 
@@ -189,10 +224,20 @@ The smoke test checks the running offline stack, actual query results and OCR of
 - **No model answer in offline mode:** intentional. Use the local override or hosted configuration.
 - **The local model is slow:** start with one query, reduce retrieved chunks, and allow the first model load to finish. CPU inference can take minutes; the request timeout is bounded.
 - **Embedding input is too long:** use smaller chunks. The Ollama adapter disables silent input truncation.
-- **Connection refused on the first query:** check Qdrant logs; it may still be starting. Wait briefly and retry. A future deployment should use readiness orchestration for every dependency.
+- **"The vector database is not answering":** the app waits for Qdrant at startup and retries a dropped connection once. If you still see this, run `docker compose logs qdrant`. `/api/ready` reports whether the database is reachable; `/api/health` only reports that the app is running.
+- **It refuses a question the documents do answer:** the wording is too different. Use words from the document, set **When to refuse** to **Never**, or run the local models.
 - **An OCR page fails:** inspect image resolution and language. Docker has English OCR. Sparse pages and garbled text need better classification than this teaching heuristic.
 - **Same dimensions, strange search results after changing model:** do not reuse old embeddings with a new query encoder. Rebuild a separate collection and evaluate it.
 - **Generated citations look plausible:** verify their supporting claims. IDs alone cannot prove correctness.
+
+## Put it online
+
+```sh
+python -m scripts.build_site --out dist
+python -m http.server --directory dist 8080
+```
+
+`dist` is a plain folder of files with no server, key or database, so any static host or sub-folder of a website can serve it. Reading PDFs and scans, Qdrant and language models still need the app on your machine, and the guide says so where it matters. Only publish the `dist` folder, never the app itself: the app has no sign-in.
 
 ## Distribution and website integration
 

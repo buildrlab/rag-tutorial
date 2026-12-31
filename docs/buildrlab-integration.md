@@ -7,7 +7,7 @@ Make `/learn/rag` a useful, public technical resource that demonstrates Damien's
 ## Delivery plan
 
 1. Integrate the tutorial shell and lesson content into the existing BuildrLab site after inspecting that repository's routing, design and deployment setup. Preserve the main site's established navigation.
-2. Replace root-relative asset/API paths with a configurable base path or native routes. The current starter intentionally runs at `/`; copying it under a subdirectory without path changes will break links.
+2. Replace root-relative asset/API paths with a configurable base path or native routes. Done: all paths are relative, and `python -m scripts.build_site` creates a version that needs no server and works in any sub-folder.
 3. Keep the educational interactions available without signup. The vector toy and migration simulation run in the browser. Chunking can be ported to a shared browser implementation with parity tests.
 4. Host actual inference behind a separate authenticated/rate-limited service, or keep it local-only and provide recorded, clearly labelled traces on the public site. Never expose this starter's unauthenticated API as a production endpoint.
 5. Publish a versioned GitHub repository and ZIP download; link each code sample to the matching release. The repository is public at https://github.com/buildrlab/rag-tutorial; link it from the BuildrLab RAG tutorial page and tag a release for each versioned ZIP.

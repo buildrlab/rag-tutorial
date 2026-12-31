@@ -6,11 +6,26 @@ import re
 
 import httpx
 
-STOP = set("a an the is are was were of to in on for with by what how when where who does do can i we our it and or be from this that my have has at as".split())
+STOP = set((
+    "a an the is are was were of to in on for with by what how when where who does do can i we our it and or be from this that my "
+    "have has at as much many long should there any get if you your me us they them will would could may into out about after before "
+    "happens happen need tell know give am been being so just then than also same still").split())
+SUFFIXES = ("ations", "ation", "ings", "ing", "ies", "ied", "ed", "es", "s", "ly", "y", "e")
+
+
+def stem(word):
+    """Strip one common English ending so "cancelled" and "cancellation" match. Crude on purpose: no dictionary."""
+    if not word.isascii() or any(ch.isdigit() for ch in word):
+        return word
+    for suffix in SUFFIXES:
+        if word.endswith(suffix) and len(word) - len(suffix) >= 4:
+            word = word[:-len(suffix)]
+            break
+    return word[:-1] if len(word) > 4 and word[-1] == word[-2] else word
 
 
 def terms(text):
-    return [w for w in re.findall(r"[\w-]+", text.lower()) if w not in STOP and len(w) > 1]
+    return [stem(w) for w in re.findall(r"[\w-]+", text.lower()) if w not in STOP and len(w) > 1]
 
 
 def teaching_vector(text, dimensions=256):
@@ -32,11 +47,11 @@ class Provider:
         self.kind = os.getenv("RAG_PROVIDER", "offline")
         if self.kind not in {"offline", "ollama", "openai"}:
             raise ValueError("RAG_PROVIDER must be offline, ollama, or openai")
-        default_embed = {"offline": "lexical-hash-v1", "ollama": "nomic-embed-text", "openai": "text-embedding-3-small"}
+        default_embed = {"offline": "lexical-hash-v2", "ollama": "nomic-embed-text", "openai": "text-embedding-3-small"}
         self.embedding_model = os.getenv("EMBEDDING_MODEL") or default_embed[self.kind]
         self.generation_model = os.getenv("GENERATION_MODEL") or ("qwen2.5:1.5b" if self.kind == "ollama" else "")
         if self.kind == "offline":
-            self.embedding_model = "lexical-hash-v1"
+            self.embedding_model = "lexical-hash-v2"
             self.generation_model = "extractive-evidence"
         self.ollama_url = os.getenv("OLLAMA_URL", "http://localhost:11434").rstrip("/")
 
@@ -77,7 +92,7 @@ class Provider:
 
     def answer(self, question, evidence):
         if not evidence:
-            return {"text": "I could not find sufficient evidence in the selected documents. Try a more specific question or add an appropriate source.", "usage": {}, "abstained": True}
+            return {"text": "I could not find an answer to that in these documents. Try the wording the documents use, or add a source that covers it.", "usage": {}, "abstained": True}
         if self.kind == "offline":
             # Quotation is explicit: no pretend LLM or canned answer.
             return {"text": "Retrieved evidence (no language model is running):\n\n" + "\n\n".join(f'[{i}] {e["text"]}' for i, e in enumerate(evidence, 1)), "usage": {}, "abstained": False}

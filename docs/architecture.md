@@ -8,9 +8,13 @@ Qdrant is a separate service with persistent volume in Compose, or an embedded i
 
 The provider abstraction separates embedding and generation transport from retrieval. The current provider selector pairs offline, Ollama or OpenAI embeddings and generation; independently mixing providers is a future extension. Nomic prefixes distinguish documents and queries. The same configured embedding model is used for indexing and queries. Model errors do not silently change provider.
 
+`web/engine.js` repeats the offline path in JavaScript so the guide can be hosted as plain files. A test runs both versions on the same questions, chunk settings and answers. Change one and the test fails until the other matches.
+
+A reader's own folder can replace the sample corpus. Its files are treated as public to every audience in the lab, are mounted read-only, and need a separate opt-in before a hosted provider may receive them.
+
 ## State and migration
 
-A collection fingerprint includes provider, model name, chunker version and settings, and source content. A different configuration creates a different collection. Count validation prevents accepting a partially populated collection; incomplete teaching indexes are rebuilt. The in-process lock serializes construction, not distributed production writes. Use one worker.
+A collection fingerprint includes provider, model name, chunker version and settings, and source content. A different configuration creates a different collection. Count validation prevents accepting a partially populated collection; incomplete teaching indexes are rebuilt. A dropped store connection is retried once, then reported as unavailable (HTTP 503). The in-process lock serializes construction, not distributed production writes. Use one worker.
 
 This design does not prove consistency under concurrent ingestion from multiple processes. It does not implement a migration controller, alias cutover, dual writes or tombstone replay. The migration UI is explicitly a simulation. Pin immutable model versions or weight digests for real deployments; a name alone cannot detect an upstream alias change.
 
@@ -28,7 +32,7 @@ This design does not prove consistency under concurrent ingestion from multiple 
 
 ## Evaluation and quality
 
-The 18-question fixture is a small inspectable baseline. It includes 16 answerable questions and two negative cases, one involving a restricted source. Hit@k/MRR measure retrieval of the labelled source, not correctness or completeness of the answer. Negative cases can return irrelevant documents; do not hide those outcomes. The public fixture is not a secret held-out benchmark.
+The 100-question fixture is a small inspectable baseline. It has 73 answerable questions and 27 without an answer, 7 of which ask about a restricted source. Offline retrieval refuses when the best passage covers under 35% of the question's wording, weighted by rarity among the documents that reader may see. The two kinds of mistake are reported separately because lowering one raises the other. Hit@k/MRR measure retrieval of the labelled source, not correctness or completeness of the answer. Negative cases can return irrelevant documents; do not hide those outcomes. The public fixture is not a secret held-out benchmark.
 
 Add human-labelled paraphrases, multilingual queries, OCR noise, multi-source questions, adversarial content and realistic updates before making deployment claims. Separate retrieval, generation, citation support, abstention, isolation, cost and latency measures. Track worst cases and category regressions as well as aggregates.
 

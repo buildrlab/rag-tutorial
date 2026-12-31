@@ -9,3 +9,6 @@ artifacts/
 
 .env.*
 !.env.example
+dist/
+my-documents/*
+!my-documents/.gitkeep
